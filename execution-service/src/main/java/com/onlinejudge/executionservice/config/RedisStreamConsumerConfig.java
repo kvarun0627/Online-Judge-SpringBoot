@@ -47,9 +47,25 @@ public class RedisStreamConsumerConfig {
         StringRedisTemplate template = new StringRedisTemplate(factory);
         template.afterPropertiesSet();
         try {
-            template.opsForStream().createGroup(streamKey, groupName);
+            // XGROUP CREATE <stream> <group> 0-0 MKSTREAM
+            // Start at the very beginning of the stream, not at "$" (the default of
+            // createGroup(key, group)). Otherwise submissions that problem-service pushed
+            // before execution-service ever started would be skipped and stay PENDING forever.
+            // Only matters when the group is first created; afterwards Redis remembers
+            // the group's own last-delivered id across restarts.
+            template.opsForStream().createGroup(streamKey, ReadOffset.from("0-0"), groupName);
         } catch (Exception e) {
-            // group (and stream) already exist past the first startup - fine
+            if (!String.valueOf(rootMessage(e)).contains("BUSYGROUP")) {
+                throw new IllegalStateException("Could not create consumer group " + groupName
+                        + " on stream " + streamKey, e);
+            }
+            // BUSYGROUP: group already exists past the first startup - fine
         }
+    }
+
+    private static String rootMessage(Throwable e) {
+        Throwable t = e;
+        while (t.getCause() != null) t = t.getCause();
+        return t.getMessage();
     }
 }

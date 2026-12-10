@@ -7,6 +7,7 @@ import com.onlinejudge.executionservice.factory.LanguageExecutorFactory;
 import com.onlinejudge.executionservice.model.RunOutcome;
 import com.onlinejudge.executionservice.model.VerdictStatus;
 import com.onlinejudge.executionservice.sandbox.ProcessRunner;
+import com.onlinejudge.executionservice.sandbox.WorkDirJanitor;
 import com.onlinejudge.executionservice.service.CodeExecutionService;
 import com.onlinejudge.executionservice.strategy.CompilationOutcome;
 import com.onlinejudge.executionservice.strategy.LanguageExecutor;
@@ -17,9 +18,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
 
 // Orchestrator: depends only on abstractions (LanguageExecutor via the factory,
 // VerdictHandler chain, ProcessRunner) - each of which can be unit-tested or
@@ -33,12 +32,13 @@ public class CodeExecutionServiceImpl implements CodeExecutionService {
     private final LanguageExecutorFactory executorFactory;
     private final ProcessRunner processRunner;
     private final VerdictHandler verdictChain;
+    private final WorkDirJanitor workDirJanitor;
 
     @Override
     public ExecutionResult execute(ExecutionRequest request) {
-        Path workDir = null;
         try {
-            workDir = Files.createTempDirectory("submission-" + request.getSubmissionId());
+            // Not deleted when judging ends: WorkDirJanitor removes it after the retention period.
+            Path workDir = workDirJanitor.createWorkDir(request.getSubmissionId());
             LanguageExecutor executor = executorFactory.getExecutor(request.getLanguage());
 
             CompilationOutcome compilation = executor.compile(request.getSourceCode(), workDir);
@@ -81,21 +81,6 @@ public class CodeExecutionServiceImpl implements CodeExecutionService {
                     .status(VerdictStatus.INTERNAL_ERROR)
                     .failedTestCaseInfo(e.getMessage())
                     .build();
-        } finally {
-            cleanup(workDir);
-        }
-    }
-
-    private void cleanup(Path workDir) {
-        if (workDir == null) return;
-        try (var paths = Files.walk(workDir)) {
-            paths.sorted(Comparator.reverseOrder()).forEach(p -> {
-                try {
-                    Files.deleteIfExists(p);
-                } catch (IOException ignored) {
-                }
-            });
-        } catch (IOException ignored) {
         }
     }
 }
