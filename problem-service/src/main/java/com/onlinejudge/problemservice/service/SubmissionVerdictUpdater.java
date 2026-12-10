@@ -7,4 +7,10 @@ import com.onlinejudge.problemservice.client.ExecutionResult;
 // depends on this; SubmissionController never sees it.
 public interface SubmissionVerdictUpdater {
     void applyVerdict(ExecutionResult result);
+
+    /**
+     * True if the submission already holds exactly this verdict - i.e. an earlier
+     * delivery was applied and only its ACK was lost.
+     */
+    boolean isVerdictAlreadyApplied(ExecutionResult result);
 }

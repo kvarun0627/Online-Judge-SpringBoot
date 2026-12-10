@@ -39,16 +39,28 @@ public class RedisStreamConsumerConfig {
         return container;
     }
 
-    // Equivalent to `XGROUP CREATE <stream> <group> $ MKSTREAM` - creates the
+    // Equivalent to `XGROUP CREATE <stream> <group> 0-0 MKSTREAM` - creates the
     // stream (if missing) and the consumer group (if missing) on startup.
+    // Starts at 0-0, not "$": verdicts published before this group first existed
+    // must still be applied. After creation Redis remembers the group's position.
     // In a real deployment you'd run this once via ops tooling instead.
     private void ensureGroup(RedisConnectionFactory factory, String streamKey, String groupName) {
         StringRedisTemplate template = new StringRedisTemplate(factory);
         template.afterPropertiesSet();
         try {
-            template.opsForStream().createGroup(streamKey, groupName);
+            template.opsForStream().createGroup(streamKey, ReadOffset.from("0-0"), groupName);
         } catch (Exception e) {
-            // group (and stream) already exist past the first startup - fine
+            if (!String.valueOf(rootMessage(e)).contains("BUSYGROUP")) {
+                throw new IllegalStateException("Could not create consumer group " + groupName
+                        + " on stream " + streamKey, e);
+            }
+            // BUSYGROUP: group already exists past the first startup - fine
         }
+    }
+
+    private static String rootMessage(Throwable e) {
+        Throwable t = e;
+        while (t.getCause() != null) t = t.getCause();
+        return t.getMessage();
     }
 }

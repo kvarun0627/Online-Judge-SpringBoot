@@ -9,6 +9,7 @@ public class RunOutcome {
 
     private boolean timedOut;
     private boolean crashed;       // non-zero exit code
+    private boolean outputLimitExceeded; // killed because stdout/stderr file grew past the limit
     private String stderr;
     private String stdout;
     private String expectedOutput;
